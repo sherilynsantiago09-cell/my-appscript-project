@@ -1,0 +1,21 @@
+{
+  "name": "my-appscript-project",
+  "version": "1.0.0",
+  "description": "Google Apps Script project using Node.js",
+  "main": "index.js",
+  "scripts": {
+    "login": "clasp login",
+    "create": "clasp create",
+    "pull": "clasp pull",
+    "push": "clasp push",
+    "open": "clasp open-script",
+    "deploy": "clasp deploy"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@google/clasp": "^3.3.0"
+  }
+}

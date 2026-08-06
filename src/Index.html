@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f3f6fa;
+      color: #1f2937;
+    }
+
+    .header {
+      background: #1c4587;
+      color: white;
+      padding: 24px 30px;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 26px;
+    }
+
+    .header p {
+      margin: 6px 0 0;
+      opacity: 0.85;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: auto;
+      padding: 24px;
+    }
+
+    .status {
+      padding: 18px;
+      text-align: center;
+    }
+
+    .error {
+      background: #fee2e2;
+      color: #991b1b;
+      border-radius: 8px;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+
+    .card,
+    .panel {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08);
+    }
+
+    .card-label {
+      color: #64748b;
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+
+    .card-value {
+      font-size: 26px;
+      font-weight: bold;
+      color: #1c4587;
+    }
+
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 20px;
+    }
+
+    h2 {
+      margin-top: 0;
+      font-size: 19px;
+    }
+
+    .category-row {
+      margin-bottom: 16px;
+    }
+
+    .category-label {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+
+    .bar-background {
+      width: 100%;
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .bar {
+      height: 100%;
+      background: #1c4587;
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      padding: 12px 10px;
+      border-bottom: 1px solid #e5e7eb;
+      text-align: left;
+    }
+
+    th {
+      color: #475569;
+      font-size: 13px;
+      background: #f8fafc;
+    }
+
+    td {
+      font-size: 14px;
+    }
+
+    .amount {
+      text-align: right;
+      font-weight: bold;
+    }
+
+    .refresh-button {
+      border: 0;
+      background: white;
+      color: #1c4587;
+      padding: 9px 16px;
+      border-radius: 6px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 14px;
+    }
+
+    @media (max-width: 850px) {
+      .cards {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 500px) {
+      .cards {
+        grid-template-columns: 1fr;
+      }
+
+      .container {
+        padding: 14px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="header">
+    <h1>Expense Dashboard</h1>
+    <p>Live data from Google Sheets</p>
+
+    <button class="refresh-button" onclick="loadDashboard()">
+      Refresh data
+    </button>
+  </header>
+
+  <main class="container">
+    <div id="loading" class="status">
+      Loading dashboard...
+    </div>
+
+    <div id="error" class="status error" hidden></div>
+
+    <div id="dashboard" hidden>
+      <section class="cards">
+        <article class="card">
+          <div class="card-label">Total Expenses</div>
+          <div class="card-value" id="total">$0.00</div>
+        </article>
+
+        <article class="card">
+          <div class="card-label">Transactions</div>
+          <div class="card-value" id="transactionCount">0</div>
+        </article>
+
+        <article class="card">
+          <div class="card-label">Average Expense</div>
+          <div class="card-value" id="average">$0.00</div>
+        </article>
+
+        <article class="card">
+          <div class="card-label">Highest Expense</div>
+          <div class="card-value" id="highest">$0.00</div>
+        </article>
+      </section>
+
+      <section class="dashboard-grid">
+        <div class="panel">
+          <h2>Expenses by Category</h2>
+          <div id="categories"></div>
+        </div>
+
+        <div class="panel">
+          <h2>Recent Transactions</h2>
+
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Category</th>
+                  <th>Description</th>
+                  <th class="amount">Amount</th>
+                </tr>
+              </thead>
+
+              <tbody id="transactions"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    function formatCurrency(value) {
+      return new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD"
+      }).format(value || 0);
+    }
+
+    function loadDashboard() {
+      document.getElementById("loading").hidden = false;
+      document.getElementById("error").hidden = true;
+      document.getElementById("dashboard").hidden = true;
+
+      google.script.run
+        .withSuccessHandler(renderDashboard)
+        .withFailureHandler(showError)
+        .getDashboardData();
+    }
+
+    function renderDashboard(data) {
+      document.getElementById("total").textContent =
+        formatCurrency(data.total);
+
+      document.getElementById("transactionCount").textContent =
+        data.transactionCount;
+
+      document.getElementById("average").textContent =
+        formatCurrency(data.average);
+
+      document.getElementById("highest").textContent =
+        formatCurrency(data.highest);
+
+      renderCategories(data.categoryTotals);
+      renderTransactions(data.recentTransactions);
+
+      document.getElementById("loading").hidden = true;
+      document.getElementById("dashboard").hidden = false;
+    }
+
+    function renderCategories(categories) {
+      const container = document.getElementById("categories");
+      container.innerHTML = "";
+
+      if (!categories.length) {
+        container.textContent = "No expense data yet.";
+        return;
+      }
+
+      const maximum = Math.max(
+        ...categories.map(function (item) {
+          return item.amount;
+        })
+      );
+
+      categories.forEach(function (item) {
+        const percentage = maximum
+          ? (item.amount / maximum) * 100
+          : 0;
+
+        const row = document.createElement("div");
+        row.className = "category-row";
+
+        row.innerHTML = `
+          <div class="category-label">
+            <span>${escapeHtml(item.category)}</span>
+            <strong>${formatCurrency(item.amount)}</strong>
+          </div>
+
+          <div class="bar-background">
+            <div
+              class="bar"
+              style="width: ${percentage}%"
+            ></div>
+          </div>
+        `;
+
+        container.appendChild(row);
+      });
+    }
+
+    function renderTransactions(transactions) {
+      const tableBody =
+        document.getElementById("transactions");
+
+      tableBody.innerHTML = "";
+
+      if (!transactions.length) {
+        tableBody.innerHTML = `
+          <tr>
+            <td colspan="4">No transactions found.</td>
+          </tr>
+        `;
+        return;
+      }
+
+      transactions.forEach(function (transaction) {
+        const row = document.createElement("tr");
+
+        row.innerHTML = `
+          <td>${escapeHtml(transaction.date)}</td>
+          <td>${escapeHtml(transaction.category)}</td>
+          <td>${escapeHtml(transaction.description)}</td>
+          <td class="amount">
+            ${formatCurrency(transaction.amount)}
+          </td>
+        `;
+
+        tableBody.appendChild(row);
+      });
+    }
+
+    function escapeHtml(value) {
+      const element = document.createElement("div");
+      element.textContent = value == null ? "" : String(value);
+      return element.innerHTML;
+    }
+
+    function showError(error) {
+      document.getElementById("loading").hidden = true;
+
+      const errorBox = document.getElementById("error");
+      errorBox.textContent =
+        error.message || "The dashboard could not be loaded.";
+
+      errorBox.hidden = false;
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>
